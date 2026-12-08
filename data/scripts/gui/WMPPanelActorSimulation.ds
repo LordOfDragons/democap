@@ -1,0 +1,707 @@
+/* 
+ * Drag[en]gine Motion Capture
+ *
+ * Copyright (C) 2026, DragonDreams (info@dragondreams.ch)
+ * 
+ * This program is free software; you can redistribute it and/or 
+ * modify it under the terms of the GNU General Public License 
+ * as published by the Free Software Foundation; either 
+ * version 2 of the License, or (at your option) any later 
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * 
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+ */
+
+namespace Democap.Gui
+pin Democap.Behaviors
+pin Dragengine.Gui.Layouts
+pin Dragengine.Gui.Events
+pin Dragengine.Preloading
+pin Dragengine.Scenery
+pin Dragengine.Utils
+
+
+/**
+ * Actor simulation panel.
+ */
+class WMPPanelActorSimulation extends CollapsibleGroup
+	class EnableChanged extends DefaultToggleModelListener
+		protected var WMPPanelActorSimulation pPanel
+		
+		func new(WMPPanelActorSimulation panel)
+			pPanel = panel
+		end
+		
+		func void toggledChanged(ToggleModel model)
+			pPanel.setSimulatorEnabled(model.getToggled())
+		end
+	end
+	
+	class ListenSimulation extends InputDeviceWrapperActorSimulator.DefaultListener
+		var WMPPanelActorSimulation pPanel
+		
+		func new(WMPPanelActorSimulation panel)
+			pPanel = panel
+		end
+		
+		func void targetChanged(InputDeviceWrapperActorSimulator simulator)
+			pPanel.updateTargets()
+		end
+		
+		func void animatorApplied(InputDeviceWrapperActorSimulator simulator)
+			pPanel.onAnimatorApplied()
+		end
+	end
+	
+	class FloatTargetChanged extends DefaultRangeModelListener
+		var WMPPanelActorSimulation pPanel
+		
+		func new(WMPPanelActorSimulation panel)
+			pPanel = panel
+		end
+		
+		func void valueChanged(RangeModel rangeModel)
+			pPanel.onTargetChanged()
+		end
+	end
+	
+	class VectorTargetChanged implements ActionListener
+		var WMPPanelActorSimulation pPanel
+		
+		func new(WMPPanelActorSimulation panel)
+			pPanel = panel
+		end
+		
+		func void onAction(ActionEvent event)
+			pPanel.onTargetChanged()
+		end
+	end
+	
+	class FinishedPreloading implements WidgetCharacterPreview.Listener
+		var WMPPanelActorSimulation pPanel
+		
+		func new(WMPPanelActorSimulation panel)
+			pPanel = panel
+		end
+		
+		func void characterReloaded(WidgetCharacterPreview widget)
+			pPanel.onFinishedPreloading()
+		end
+	end
+	
+	class ActionResetTargets implements ActionListener
+		var WMPPanelActorSimulation pPanel
+		
+		func new(WMPPanelActorSimulation panel)
+			pPanel = panel
+		end
+		
+		func void onAction(ActionEvent event)
+			pPanel.resetTargets()
+		end
+	end
+	
+	
+	protected var WMPanelActorControl pPanelActorControl
+	protected var String pPrefixUIOptions
+	protected var InputDeviceWrapperActorSimulator pSimulator
+	protected var DefaultToggleModel pModelEnable
+	protected var EditVector pEditHipPosition, pEditHipRotation
+	protected var EditVector pEditFootLeftPosition, pEditFootLeftRotation
+	protected var EditVector pEditFootRightPosition, pEditFootRightRotation
+	protected var EditVector pEditHandLeftPosition, pEditHandLeftRotation
+	protected var EditVector pEditHandRightPosition, pEditHandRightRotation
+	protected var EditVector pEditArmUpperLeftRotation, pEditArmUpperRightRotation
+	protected var EditVector pEditLegUpperLeftRotation, pEditLegUpperRightRotation
+	protected var DefaultRangeModel pModelSpineBendX, pModelSpineBendY, pModelSpineTwist
+	protected var DefaultRangeModel pModelHeadNickX, pModelHeadNickY, pModelHeadRotate, pModelHeadShiftX, pModelHeadShiftY
+	protected var DefaultRangeModel pModelCalibrate
+	protected var ListenSimulation pListenerSimulation
+	protected var WidgetCharacterPreview pCharacterPreview
+	protected var Component pPreviewComponent
+	protected var bool pPreventUpdate
+	
+	
+	/** Create panel. */
+	func new(WMPanelActorControl panelActorControl) super("@UI.ActorSimulation",\
+	"uipanelcapture#actor_simulation", CollapsibleGroup.persistModel(prefixUIOptions(panelActorControl)))
+		pPanelActorControl = panelActorControl
+		pPrefixUIOptions = prefixUIOptions(panelActorControl)
+		
+		pSimulator = GameApp.getGameApp().getActorSimulator()
+		pListenerSimulation = ListenSimulation.new(this)
+		pSimulator.addListener(pListenerSimulation)
+		
+		pModelEnable = DefaultToggleModel.new(pSimulator.getEnabled())
+		pModelSpineBendX = DefaultRangeModel.new(-90, 60, 10, 0, 1)
+		pModelSpineBendY = DefaultRangeModel.new(-45, 45, 10, 0, 1)
+		pModelSpineTwist = DefaultRangeModel.new(-60, 60, 10, 0, 1)
+		pModelHeadNickX = DefaultRangeModel.new(-60, 45, 10, 0, 1)
+		pModelHeadNickY = DefaultRangeModel.new(-45, 45, 10, 0, 1)
+		pModelHeadRotate = DefaultRangeModel.new(-60, 60, 10, 0, 1)
+		pModelHeadShiftX = DefaultRangeModel.new(-20, 20, 10, 0, 1)
+		pModelHeadShiftY = DefaultRangeModel.new(-12, 12, 10, 0, 1)
+		pModelCalibrate = DefaultRangeModel.new(0, 100, 10, 0, 1)
+		
+		getPanelContent().runWhileBlockingLayout(block
+			createContent(getPanelContent())
+			updateTargets()
+		end)
+		
+		pModelEnable.addListener(EnableChanged.new(this))
+	end
+	
+	func void dispose()
+		if pListenerSimulation != null
+			pSimulator.removeListener(pListenerSimulation)
+			pListenerSimulation = null
+		end
+		
+		pCharacterPreview = null
+		pModelCalibrate = null
+		pModelSpineBendX = null
+		pModelSpineBendY = null
+		pModelSpineTwist = null
+		pModelHeadNickX = null
+		pModelHeadNickY = null
+		pModelHeadRotate = null
+		pModelHeadShiftX = null
+		pModelHeadShiftY = null
+		pModelEnable = null
+		pPanelActorControl = null
+		pEditHipPosition = null
+		pEditHipRotation = null
+		pEditFootLeftPosition = null
+		pEditFootLeftRotation = null
+		pEditFootRightPosition = null
+		pEditFootRightRotation = null
+		pEditArmUpperLeftRotation = null
+		pEditArmUpperRightRotation = null
+		pEditLegUpperLeftRotation = null
+		pEditLegUpperRightRotation = null
+		
+		super.dispose()
+	end
+	
+	
+	/** UI options prefix. */
+	static func String prefixUIOptions(WMPanelActorControl panelActorControl)
+		return panelActorControl.getPrefixUIOptions() + "/WMPPanelActorSimulation"
+	end
+	
+	
+	func WMPanelActorControl getPanelActorControl()
+		return pPanelActorControl
+	end
+	
+	func bool getSimulatorEnabled()
+		return pSimulator.getEnabled()
+	end
+	
+	func void setSimulatorEnabled(bool enabled)
+		if enabled == pSimulator.getEnabled()
+			return
+		end
+		
+		if enabled and pCharacterPreview == null
+			createContentFirstEnable(getPanelContent())
+			
+			var FloatTargetChanged floatTargetChanged = FloatTargetChanged.new(this)
+			var VectorTargetChanged vectorTargetChanged = VectorTargetChanged.new(this)
+			
+			pModelHeadNickX.addListener(floatTargetChanged)
+			pModelHeadNickY.addListener(floatTargetChanged)
+			pModelHeadRotate.addListener(floatTargetChanged)
+			pModelHeadShiftX.addListener(floatTargetChanged)
+			pModelHeadShiftY.addListener(floatTargetChanged)
+			pEditHandLeftPosition.addActionListener(vectorTargetChanged)
+			pEditHandLeftRotation.addActionListener(vectorTargetChanged)
+			pEditHandRightPosition.addActionListener(vectorTargetChanged)
+			pEditHandRightRotation.addActionListener(vectorTargetChanged)
+			pModelSpineBendX.addListener(floatTargetChanged)
+			pModelSpineBendY.addListener(floatTargetChanged)
+			pModelSpineTwist.addListener(floatTargetChanged)
+			pEditHipPosition.addActionListener(vectorTargetChanged)
+			pEditHipRotation.addActionListener(vectorTargetChanged)
+			pEditFootLeftPosition.addActionListener(vectorTargetChanged)
+			pEditFootLeftRotation.addActionListener(vectorTargetChanged)
+			pEditFootRightPosition.addActionListener(vectorTargetChanged)
+			pEditFootRightRotation.addActionListener(vectorTargetChanged)
+			pEditArmUpperLeftRotation.addActionListener(vectorTargetChanged)
+			pEditArmUpperRightRotation.addActionListener(vectorTargetChanged)
+			pEditLegUpperLeftRotation.addActionListener(vectorTargetChanged)
+			pEditLegUpperRightRotation.addActionListener(vectorTargetChanged)
+			pModelCalibrate.addListener(floatTargetChanged)
+		end
+		
+		pSimulator.setEnabled(enabled)
+	end
+	
+	
+	func void updateTargets()
+		if pCharacterPreview == null
+			return
+		end
+		
+		pPreventUpdate = true
+		var Vector2 vec2 = pSimulator.getHeadNick()
+		
+		pModelHeadNickX.setValue(DEMath.floor(vec2.getX() + 0.5) cast int)
+		pModelHeadNickY.setValue(DEMath.floor(vec2.getY() + 0.5) cast int)
+		pModelHeadRotate.setValue(DEMath.floor(pSimulator.getHeadRotate() + 0.5) cast int)
+		pModelHeadShiftX.setValue(DEMath.floor(pSimulator.getHeadShift().getX() + 0.5) cast int)
+		pModelHeadShiftY.setValue(DEMath.floor(pSimulator.getHeadShift().getY() + 0.5) cast int)
+		
+		var Matrix mat = pSimulator.getHandLeftMatrix()
+		pEditHandLeftPosition.setVector(mat.getPosition())
+		pEditHandLeftRotation.setVector(mat.getEulerAngles())
+		
+		mat = pSimulator.getHandRightMatrix()
+		pEditHandRightPosition.setVector(mat.getPosition())
+		pEditHandRightRotation.setVector(mat.getEulerAngles())
+		
+		vec2 = pSimulator.getSpineBend()
+		pModelSpineBendX.setValue(DEMath.floor(vec2.getX() + 0.5) cast int)
+		pModelSpineBendY.setValue(DEMath.floor(vec2.getY() + 0.5) cast int)
+		pModelSpineTwist.setValue(DEMath.floor(pSimulator.getSpineTwist() + 0.5) cast int)
+		
+		mat = pSimulator.getHipMatrix()
+		pEditHipPosition.setVector(mat.getPosition())
+		pEditHipRotation.setVector(mat.getEulerAngles())
+		
+		mat = pSimulator.getFootLeftMatrix()
+		pEditFootLeftPosition.setVector(mat.getPosition())
+		pEditFootLeftRotation.setVector(mat.getEulerAngles())
+		
+		mat = pSimulator.getFootRightMatrix()
+		pEditFootRightPosition.setVector(mat.getPosition())
+		pEditFootRightRotation.setVector(mat.getEulerAngles())
+		
+		pEditArmUpperLeftRotation.setVector(pSimulator.getArmUpperLeftRotation())
+		pEditArmUpperRightRotation.setVector(pSimulator.getArmUpperRightRotation())
+		pEditLegUpperLeftRotation.setVector(pSimulator.getLegUpperLeftRotation())
+		pEditLegUpperRightRotation.setVector(pSimulator.getLegUpperRightRotation())
+		
+		pModelCalibrate.setValue(DEMath.floor(pSimulator.getCalibrate() * 100 + 0.5) cast int)
+		pPreventUpdate = false
+	end
+	
+	func void onAnimatorApplied()
+		var Component source = pSimulator.getComponent()
+		if pPreviewComponent != null and source != null
+			source.copyBonesToComponent(pPreviewComponent)
+		end
+	end
+	
+	func void onTargetChanged()
+		if pPreventUpdate or pCharacterPreview == null
+			return
+		end
+		
+		pSimulator.setHeadNick(Vector2.new(pModelHeadNickX.getValue(), pModelHeadNickY.getValue()))
+		pSimulator.setHeadRotate(pModelHeadRotate.getValue())
+		pSimulator.setHeadShift(Vector2.new(pModelHeadShiftX.getValue(), pModelHeadShiftY.getValue()))
+		pSimulator.setHandLeftMatrix(Matrix.newWorld(pEditHandLeftPosition.getVector(), Quaternion.newFromEuler(pEditHandLeftRotation.getVector())))
+		pSimulator.setHandRightMatrix(Matrix.newWorld(pEditHandRightPosition.getVector(), Quaternion.newFromEuler(pEditHandRightRotation.getVector())))
+		pSimulator.setSpineBend(Vector2.new(pModelSpineBendX.getValue(), pModelSpineBendY.getValue()))
+		pSimulator.setSpineTwist(pModelSpineTwist.getValue())
+		pSimulator.setHipMatrix(Matrix.newWorld(pEditHipPosition.getVector(), Quaternion.newFromEuler(pEditHipRotation.getVector())))
+		pSimulator.setFootLeftMatrix(Matrix.newWorld(pEditFootLeftPosition.getVector(), Quaternion.newFromEuler(pEditFootLeftRotation.getVector())))
+		pSimulator.setFootRightMatrix(Matrix.newWorld(pEditFootRightPosition.getVector(), Quaternion.newFromEuler(pEditFootRightRotation.getVector())))
+		pSimulator.setArmUpperLeftRotation(pEditArmUpperLeftRotation.getVector())
+		pSimulator.setArmUpperRightRotation(pEditArmUpperRightRotation.getVector())
+		pSimulator.setLegUpperLeftRotation(pEditLegUpperLeftRotation.getVector())
+		pSimulator.setLegUpperRightRotation(pEditLegUpperRightRotation.getVector())
+		pSimulator.setCalibrate(pModelCalibrate.getValue() / 100.0)
+		pSimulator.notifyTargetChanged()
+		pSimulator.update()
+	end
+	
+	func void onFinishedPreloading()
+		var BehaviorElement element = pCharacterPreview.getCharacterPreview()
+		if element == null
+			return
+		end
+		
+		var ECBehaviorComponent.Instance component = ECBehaviorComponent.getInstanceIn(element)
+		if component != null
+			pPreviewComponent = component.getComponent()
+		end
+		
+		var ECBPreviewBones.Instance previewBones = ECBPreviewBones.getInstanceIn(element)
+		if previewBones != null
+			previewBones.setVisible(false)
+		end
+		
+		updateTargets()
+		onAnimatorApplied()
+	end
+	
+	func void resetTargets()
+		pSimulator.resetTargets()
+		pSimulator.notifyTargetChanged()
+		pSimulator.update()
+	end
+	
+	/** Create panel content. */
+	protected func void createContent(Panel content)
+		content.addWidget(CheckBox.new(pModelEnable, "@UI.ActorSim.Enable"))
+	end
+	
+	/** Create panel content (after first enable only). */
+	protected func void createContentFirstEnable(Panel content)
+		var CPECoordinateSystemAxis cpeRotation
+		var Label label, label2
+		var TextField textField
+		var String toolTip
+		var Slider slider
+		
+		pCharacterPreview = WidgetCharacterPreview.new(false)
+		pCharacterPreview.setCharacterPreviewClass(BaseGameApp.getApp().getElementClassList().getNamed("ActorSimulationPreview") cast BehaviorElementClass)
+		pCharacterPreview.setDesignerSelector("Panel.ActorSimulatorPreview")
+		pCharacterPreview.setPathModel("/content/models/simulationCharacter/character.demodel")
+		pCharacterPreview.setPathSkin("/content/models/simulationCharacter/character.deskin")
+		pCharacterPreview.setPathRig("/content/models/simulationCharacter/character.derig")
+		pCharacterPreview.addListener(FinishedPreloading.new(this))
+		pCharacterPreview.reloadCharacterPreview()
+		content.addWidget(pCharacterPreview)
+		
+		content.addWidget(Panel.new(FormLayout.new(true, 10, 2), block Panel p
+			// head nick x
+			toolTip = "@UI.ToolTip.ActorSim.HeadNickX"
+			label = Label.new("@UI.ActorSim.HeadNickX.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			p.addWidget(Panel.new(FlowLayout.new(LayoutAxis.x, 1, FlowLayout.Stretch.first), block Panel p
+				slider = Slider.new(Orientation.horizontal, pModelHeadNickX)
+				slider.setToolTip(toolTip)
+				p.addWidget(slider)
+				
+				textField = TextField.new(RangeTextModel.new(pModelHeadNickX), 3)
+				textField.setToolTip(toolTip)
+				textField.setValidator(SimpleTextValidator.new(8, SimpleTextValidator.CharacterClass.number))
+				p.addWidget(textField)
+				textField.addMouseListener(ScrollModelWheelMouseListener.new(pModelHeadNickX))
+			end))
+			
+			// head nick y
+			toolTip = "@UI.ToolTip.ActorSim.HeadNickY"
+			label = Label.new("@UI.ActorSim.HeadNickY.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			p.addWidget(Panel.new(FlowLayout.new(LayoutAxis.x, 1, FlowLayout.Stretch.first), block Panel p
+				slider = Slider.new(Orientation.horizontal, pModelHeadNickY)
+				slider.setToolTip(toolTip)
+				p.addWidget(slider)
+				
+				textField = TextField.new(RangeTextModel.new(pModelHeadNickY), 3)
+				textField.setToolTip(toolTip)
+				textField.setValidator(SimpleTextValidator.new(8, SimpleTextValidator.CharacterClass.number))
+				p.addWidget(textField)
+				textField.addMouseListener(ScrollModelWheelMouseListener.new(pModelHeadNickY))
+			end))
+			
+			// head rotate
+			toolTip = "@UI.ToolTip.ActorSim.HeadRotate"
+			label = Label.new("@UI.ActorSim.HeadRotate.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			p.addWidget(Panel.new(FlowLayout.new(LayoutAxis.x, 1, FlowLayout.Stretch.first), block Panel p
+				slider = Slider.new(Orientation.horizontal, pModelHeadRotate)
+				slider.setToolTip(toolTip)
+				p.addWidget(slider)
+				
+				textField = TextField.new(RangeTextModel.new(pModelHeadRotate), 3)
+				textField.setToolTip(toolTip)
+				textField.setValidator(SimpleTextValidator.new(8, SimpleTextValidator.CharacterClass.number))
+				p.addWidget(textField)
+				textField.addMouseListener(ScrollModelWheelMouseListener.new(pModelHeadRotate))
+			end))
+			
+			// head shift x
+			toolTip = "@UI.ToolTip.ActorSim.HeadShiftX"
+			label = Label.new("@UI.ActorSim.HeadShiftX.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			p.addWidget(Panel.new(FlowLayout.new(LayoutAxis.x, 1, FlowLayout.Stretch.first), block Panel p
+				slider = Slider.new(Orientation.horizontal, pModelHeadShiftX)
+				slider.setToolTip(toolTip)
+				p.addWidget(slider)
+				
+				textField = TextField.new(RangeTextModel.new(pModelHeadShiftX), 3)
+				textField.setToolTip(toolTip)
+				textField.setValidator(SimpleTextValidator.new(8, SimpleTextValidator.CharacterClass.number))
+				p.addWidget(textField)
+				textField.addMouseListener(ScrollModelWheelMouseListener.new(pModelHeadShiftX))
+			end))
+			
+			// head shift y
+			toolTip = "@UI.ToolTip.ActorSim.HeadShiftY"
+			label = Label.new("@UI.ActorSim.HeadShiftY.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			p.addWidget(Panel.new(FlowLayout.new(LayoutAxis.x, 1, FlowLayout.Stretch.first), block Panel p
+				slider = Slider.new(Orientation.horizontal, pModelHeadShiftY)
+				slider.setToolTip(toolTip)
+				p.addWidget(slider)
+				
+				textField = TextField.new(RangeTextModel.new(pModelHeadShiftY), 3)
+				textField.setToolTip(toolTip)
+				textField.setValidator(SimpleTextValidator.new(8, SimpleTextValidator.CharacterClass.number))
+				p.addWidget(textField)
+				textField.addMouseListener(ScrollModelWheelMouseListener.new(pModelHeadShiftY))
+			end))
+			
+			// arm upper left rotation
+			toolTip = "@UI.ToolTip.ActorSim.ArmUpperLeft.Rotation"
+			label = Label.new("@UI.ActorSim.ArmUpperLeft.Rotation.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			pEditArmUpperLeftRotation = EditVector.new()
+			pEditArmUpperLeftRotation.setToolTip(toolTip)
+			p.addWidget(pEditArmUpperLeftRotation)
+			
+			cpeRotation = CPECoordinateSystemAxis.new(pCharacterPreview, null, null, label, pEditArmUpperLeftRotation, null, null, false)
+			cpeRotation.setBone("arm.u.l")
+			
+			// hand left position
+			toolTip = "@UI.ToolTip.ActorSim.HandLeft.Position"
+			label = Label.new("@UI.ActorSim.HandLeft.Position.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			pEditHandLeftPosition = EditVector.new()
+			pEditHandLeftPosition.setToolTip(toolTip)
+			p.addWidget(pEditHandLeftPosition)
+			
+			// hand left rotation
+			toolTip = "@UI.ToolTip.ActorSim.HandLeft.Rotation"
+			label2 = Label.new("@UI.ActorSim.HandLeft.Rotation.Label", "Label.FormCaption.SingleLine")
+			label2.setToolTip(toolTip)
+			p.addWidget(label2)
+			
+			pEditHandLeftRotation = EditVector.new()
+			pEditHandLeftRotation.setToolTip(toolTip)
+			p.addWidget(pEditHandLeftRotation)
+			
+			CPECoordinateSystem.new(pCharacterPreview, label, pEditHandLeftPosition, label2, pEditHandLeftRotation, null, null, false)
+			
+			// arm upper right rotation
+			toolTip = "@UI.ToolTip.ActorSim.ArmUpperRight.Rotation"
+			label2 = Label.new("@UI.ActorSim.ArmUpperRight.Rotation.Label", "Label.FormCaption.SingleLine")
+			label2.setToolTip(toolTip)
+			p.addWidget(label2)
+			
+			pEditArmUpperRightRotation = EditVector.new()
+			pEditArmUpperRightRotation.setToolTip(toolTip)
+			p.addWidget(pEditArmUpperRightRotation)
+			
+			cpeRotation = CPECoordinateSystemAxis.new(pCharacterPreview, null, null, label2, pEditArmUpperRightRotation, null, null, false)
+			cpeRotation.setBone("arm.u.r")
+			
+			// hand right position
+			toolTip = "@UI.ToolTip.ActorSim.HandRight.Position"
+			label = Label.new("@UI.ActorSim.HandRight.Position.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			pEditHandRightPosition = EditVector.new()
+			pEditHandRightPosition.setToolTip(toolTip)
+			p.addWidget(pEditHandRightPosition)
+			
+			// hand right rotation
+			toolTip = "@UI.ToolTip.ActorSim.HandRight.Rotation"
+			label2 = Label.new("@UI.ActorSim.HandRight.Rotation.Label", "Label.FormCaption.SingleLine")
+			label2.setToolTip(toolTip)
+			p.addWidget(label2)
+			
+			pEditHandRightRotation = EditVector.new()
+			pEditHandRightRotation.setToolTip(toolTip)
+			p.addWidget(pEditHandRightRotation)
+			
+			CPECoordinateSystem.new(pCharacterPreview, label, pEditHandRightPosition, label2, pEditHandRightRotation, null, null, false)
+			
+			// spine bend x
+			toolTip = "@UI.ToolTip.ActorSim.SpineBendX"
+			label = Label.new("@UI.ActorSim.SpineBendX.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			p.addWidget(Panel.new(FlowLayout.new(LayoutAxis.x, 1, FlowLayout.Stretch.first), block Panel p
+				slider = Slider.new(Orientation.horizontal, pModelSpineBendX)
+				slider.setToolTip(toolTip)
+				p.addWidget(slider)
+				
+				textField = TextField.new(RangeTextModel.new(pModelSpineBendX), 3)
+				textField.setToolTip(toolTip)
+				textField.setValidator(SimpleTextValidator.new(8, SimpleTextValidator.CharacterClass.number))
+				p.addWidget(textField)
+				textField.addMouseListener(ScrollModelWheelMouseListener.new(pModelSpineBendX))
+			end))
+			
+			// spine bend y
+			toolTip = "@UI.ToolTip.ActorSim.SpineBendY"
+			label = Label.new("@UI.ActorSim.SpineBendY.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			p.addWidget(Panel.new(FlowLayout.new(LayoutAxis.x, 1, FlowLayout.Stretch.first), block Panel p
+				slider = Slider.new(Orientation.horizontal, pModelSpineBendY)
+				slider.setToolTip(toolTip)
+				p.addWidget(slider)
+				
+				textField = TextField.new(RangeTextModel.new(pModelSpineBendY), 3)
+				textField.setToolTip(toolTip)
+				textField.setValidator(SimpleTextValidator.new(8, SimpleTextValidator.CharacterClass.number))
+				p.addWidget(textField)
+				textField.addMouseListener(ScrollModelWheelMouseListener.new(pModelSpineBendY))
+			end))
+			
+			// spine twist
+			toolTip = "@UI.ToolTip.ActorSim.SpineTwist"
+			label = Label.new("@UI.ActorSim.SpineTwist.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			p.addWidget(Panel.new(FlowLayout.new(LayoutAxis.x, 1, FlowLayout.Stretch.first), block Panel p
+				slider = Slider.new(Orientation.horizontal, pModelSpineTwist)
+				slider.setToolTip(toolTip)
+				p.addWidget(slider)
+				
+				textField = TextField.new(RangeTextModel.new(pModelSpineTwist), 3)
+				textField.setToolTip(toolTip)
+				textField.setValidator(SimpleTextValidator.new(8, SimpleTextValidator.CharacterClass.number))
+				p.addWidget(textField)
+				textField.addMouseListener(ScrollModelWheelMouseListener.new(pModelSpineTwist))
+			end))
+			
+			// hip position
+			toolTip = "@UI.ToolTip.ActorSim.Hip.Position"
+			label = Label.new("@UI.ActorSim.Hip.Position.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			pEditHipPosition = EditVector.new()
+			pEditHipPosition.setToolTip(toolTip)
+			p.addWidget(pEditHipPosition)
+			
+			// hip rotation
+			toolTip = "@UI.ToolTip.ActorSim.Hip.Rotation"
+			label2 = Label.new("@UI.ActorSim.Hip.Rotation.Label", "Label.FormCaption.SingleLine")
+			label2.setToolTip(toolTip)
+			p.addWidget(label2)
+			
+			pEditHipRotation = EditVector.new()
+			pEditHipRotation.setToolTip(toolTip)
+			p.addWidget(pEditHipRotation)
+			
+			CPECoordinateSystem.new(pCharacterPreview, label, pEditHipPosition, label2, pEditHipRotation, null, null, false)
+			
+			// leg upper left rotation
+			toolTip = "@UI.ToolTip.ActorSim.LegUpperLeft.Rotation"
+			label = Label.new("@UI.ActorSim.LegUpperLeft.Rotation.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			pEditLegUpperLeftRotation = EditVector.new()
+			pEditLegUpperLeftRotation.setToolTip(toolTip)
+			p.addWidget(pEditLegUpperLeftRotation)
+			
+			cpeRotation = CPECoordinateSystemAxis.new(pCharacterPreview, null, null, label, pEditLegUpperLeftRotation, null, null, false)
+			cpeRotation.setBone("leg.u.l")
+			
+			// foot left position
+			toolTip = "@UI.ToolTip.ActorSim.FootLeft.Position"
+			label = Label.new("@UI.ActorSim.FootLeft.Position.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			pEditFootLeftPosition = EditVector.new()
+			pEditFootLeftPosition.setToolTip(toolTip)
+			p.addWidget(pEditFootLeftPosition)
+			
+			// foot left rotation
+			toolTip = "@UI.ToolTip.ActorSim.FootLeft.Rotation"
+			label2 = Label.new("@UI.ActorSim.FootLeft.Rotation.Label", "Label.FormCaption.SingleLine")
+			label2.setToolTip(toolTip)
+			p.addWidget(label2)
+			
+			pEditFootLeftRotation = EditVector.new()
+			pEditFootLeftRotation.setToolTip(toolTip)
+			p.addWidget(pEditFootLeftRotation)
+			
+			CPECoordinateSystem.new(pCharacterPreview, label, pEditFootLeftPosition, label2, pEditFootLeftRotation, null, null, false)
+			
+			// leg upper right rotation
+			toolTip = "@UI.ToolTip.ActorSim.LegUpperRight.Rotation"
+			label = Label.new("@UI.ActorSim.LegUpperRight.Rotation.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			pEditLegUpperRightRotation = EditVector.new()
+			pEditLegUpperRightRotation.setToolTip(toolTip)
+			p.addWidget(pEditLegUpperRightRotation)
+			
+			cpeRotation = CPECoordinateSystemAxis.new(pCharacterPreview, null, null, label, pEditLegUpperRightRotation, null, null, false)
+			cpeRotation.setBone("leg.u.r")
+			
+			// foot right position
+			toolTip = "@UI.ToolTip.ActorSim.FootRight.Position"
+			label = Label.new("@UI.ActorSim.FootRight.Position.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			pEditFootRightPosition = EditVector.new()
+			pEditFootRightPosition.setToolTip(toolTip)
+			p.addWidget(pEditFootRightPosition)
+			
+			// foot right rotation
+			toolTip = "@UI.ToolTip.ActorSim.FootRight.Rotation"
+			label2 = Label.new("@UI.ActorSim.FootRight.Rotation.Label", "Label.FormCaption.SingleLine")
+			label2.setToolTip(toolTip)
+			p.addWidget(label2)
+			
+			pEditFootRightRotation = EditVector.new()
+			pEditFootRightRotation.setToolTip(toolTip)
+			p.addWidget(pEditFootRightRotation)
+			
+			CPECoordinateSystem.new(pCharacterPreview, label, pEditFootRightPosition, label2, pEditFootRightRotation, null, null, false)
+			
+			// calibrate pose
+			toolTip = "@UI.ToolTip.ActorSim.CalibratePose"
+			label = Label.new("@UI.ActorSim.CalibratePose.Label", "Label.FormCaption.SingleLine")
+			label.setToolTip(toolTip)
+			p.addWidget(label)
+			
+			p.addWidget(Panel.new(FlowLayout.new(LayoutAxis.x, 1, FlowLayout.Stretch.first), block Panel p
+				slider = Slider.new(Orientation.horizontal, pModelCalibrate)
+				slider.setToolTip(toolTip)
+				p.addWidget(slider)
+				
+				textField = TextField.new(RangeTextModel.new(pModelCalibrate), 3)
+				textField.setToolTip(toolTip)
+				textField.setValidator(SimpleTextValidator.new(8, SimpleTextValidator.CharacterClass.number))
+				p.addWidget(textField)
+				textField.addMouseListener(ScrollModelWheelMouseListener.new(pModelCalibrate))
+			end))
+		end))
+		
+		var Button button = Button.new("@UI.ActorSim.ResetTargets", ActionResetTargets.new(this))
+		button.setDesignerSelector("Button.ActorSim.Reset")
+		button.setToolTip("@UI.ToolTip.ActorSim.ResetTargets")
+		content.addWidget(button)
+	end
+end

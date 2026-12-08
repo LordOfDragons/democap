@@ -64,7 +64,7 @@ class ECBMotionTransferFingers extends DefaultECBehavior
 		var AnimatorController pControllerRing, pControllerRing2, pControllerRing3
 		var AnimatorController pControllerPinky, pControllerPinky2, pControllerPinky3
 		var AnimatorController pControllerWrist
-		var InputDevice pInputDevice
+		var InputDeviceWrapper pInputDevice
 		var InputDeviceAxis pInputAxisThumb, pInputAxisIndex, pInputAxisMiddle, pInputAxisRing, pInputAxisPinky
 		var InputDeviceAxis pInputAxisTrigger, pInputAxisGripGrab
 		var bool pComplexMode
@@ -227,39 +227,38 @@ class ECBMotionTransferFingers extends DefaultECBehavior
 				return
 			end
 			
-			var InputDevice idev = inputDevice.getInputDevice()
-			if idev != pInputDevice
-				initInputDeviceMapping(idev)
+			if inputDevice != pInputDevice
+				initInputDeviceMapping(inputDevice)
 			end
 			
 			if pComplexMode
 				var MotionTransferFingers transfer = pECBehavior.getTransfer()
-				var Quaternion handRot = idev.getDevicePoseOrientation()
+				var Quaternion handRot = inputDevice.getDevicePoseOrientation()
 				var Quaternion quat1, quat2, quat3
 				var float scale
 				
 				// wrist
 				if pControllerWrist != null
-					quat1 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.wrist, false)
+					quat1 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.wrist, false)
 					
 					// some vr runtimes set illogical wrist rotation and move hand rotation into
 					// in-palm finger segments. this can cause broken hand pose. to work around
 					// this problem without affecting sane runtimes the wrist rotation is set to
 					// the average of all in-palm finger segments and the wrist rotation. aligning
 					// quaternion signs is used to avoid super broken vr runtimes
-					quat2 = quat1 + alignQuaternion(idev.getDeviceBonePoseOrientation(InputDeviceHandBone.index0, false), quat1)\
-						+ alignQuaternion(idev.getDeviceBonePoseOrientation(InputDeviceHandBone.middle0, false), quat1)\
-						+ alignQuaternion(idev.getDeviceBonePoseOrientation(InputDeviceHandBone.ring0, false), quat1)\
-						+ alignQuaternion(idev.getDeviceBonePoseOrientation(InputDeviceHandBone.pinky0, false), quat1)
+					quat2 = quat1 + alignQuaternion(inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.index0, false), quat1)\
+						+ alignQuaternion(inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.middle0, false), quat1)\
+						+ alignQuaternion(inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.ring0, false), quat1)\
+						+ alignQuaternion(inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.pinky0, false), quat1)
 					quat1 = quat2.normalize()
 					
 					pControllerWrist.setOrientation(quat1 * handRot)
 				end
 				
 				// thumb
-				quat1 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.thumb0, false) * handRot
-				quat2 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.thumb1, false) * handRot
-				quat3 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.thumb2, false) * handRot
+				quat1 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.thumb0, false) * handRot
+				quat2 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.thumb1, false) * handRot
+				quat3 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.thumb2, false) * handRot
 				scale = transfer.getThumbBendStrength()
 				
 				if pControllerThumb != null
@@ -277,9 +276,9 @@ class ECBMotionTransferFingers extends DefaultECBehavior
 				end
 				
 				// index
-				quat1 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.index1, false) * handRot
-				quat2 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.index2, false) * handRot
-				quat3 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.index3, false) * handRot
+				quat1 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.index1, false) * handRot
+				quat2 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.index2, false) * handRot
+				quat3 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.index3, false) * handRot
 				scale = transfer.getIndexBendStrength()
 				
 				if pControllerIndex != null
@@ -297,9 +296,9 @@ class ECBMotionTransferFingers extends DefaultECBehavior
 				end
 				
 				// middle
-				quat1 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.middle1, false) * handRot
-				quat2 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.middle2, false) * handRot
-				quat3 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.middle3, false) * handRot
+				quat1 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.middle1, false) * handRot
+				quat2 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.middle2, false) * handRot
+				quat3 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.middle3, false) * handRot
 				scale = transfer.getMiddleBendStrength()
 				
 				if pControllerMiddle != null
@@ -317,9 +316,9 @@ class ECBMotionTransferFingers extends DefaultECBehavior
 				end
 				
 				// ring
-				quat1 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.ring1, false) * handRot
-				quat2 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.ring2, false) * handRot
-				quat3 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.ring3, false) * handRot
+				quat1 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.ring1, false) * handRot
+				quat2 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.ring2, false) * handRot
+				quat3 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.ring3, false) * handRot
 				scale = transfer.getRingBendStrength()
 				
 				if pControllerRing != null
@@ -337,9 +336,9 @@ class ECBMotionTransferFingers extends DefaultECBehavior
 				end
 				
 				// pinky
-				quat1 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.pinky1, false) * handRot
-				quat2 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.pinky2, false) * handRot
-				quat3 = idev.getDeviceBonePoseOrientation(InputDeviceHandBone.pinky3, false) * handRot
+				quat1 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.pinky1, false) * handRot
+				quat2 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.pinky2, false) * handRot
+				quat3 = inputDevice.getDeviceBonePoseOrientation(InputDeviceHandBone.pinky3, false) * handRot
 				scale = transfer.getPinkyBendStrength()
 				
 				if pControllerPinky != null
@@ -397,7 +396,7 @@ class ECBMotionTransferFingers extends DefaultECBehavior
 		end
 		
 		/** Init input device mapping. */
-		protected func void initInputDeviceMapping(InputDevice inputDevice)
+		protected func void initInputDeviceMapping(InputDeviceWrapper inputDevice)
 			pInputDevice = inputDevice
 			pInputAxisThumb = null
 			pInputAxisIndex = null
@@ -407,49 +406,52 @@ class ECBMotionTransferFingers extends DefaultECBehavior
 			pInputAxisTrigger = null
 			pInputAxisGripGrab = null
 			
-			var int i, count = inputDevice.getAxisCount()
-			var Array axes = Array.new()
-			var InputDeviceAxis axis
-			
-			for i = 0 to count
-				axis = inputDevice.getAxisAt(i)
-				select axis.getType()
-				case InputDeviceAxisType.fingerBend
-					axes.add(axis)
-					
-				case InputDeviceAxisType.trigger
-					if pInputAxisTrigger == null
-						pInputAxisTrigger = axis
-					end
-					
-				case InputDeviceAxisType.gripGrab
-					if pInputAxisGripGrab == null
-						pInputAxisGripGrab = axis
+			var InputDevice rawInputDevice = inputDevice.getInputDevice()
+			if rawInputDevice != null
+				var int i, count = rawInputDevice.getAxisCount()
+				var Array axes = Array.new()
+				var InputDeviceAxis axis
+				
+				for i = 0 to count
+					axis = rawInputDevice.getAxisAt(i)
+					select axis.getType()
+					case InputDeviceAxisType.fingerBend
+						axes.add(axis)
+						
+					case InputDeviceAxisType.trigger
+						if pInputAxisTrigger == null
+							pInputAxisTrigger = axis
+						end
+						
+					case InputDeviceAxisType.gripGrab
+						if pInputAxisGripGrab == null
+							pInputAxisGripGrab = axis
+						end
 					end
 				end
-			end
-			
-			if axes.getCount() < 5
-				return
-			end
-			
-			pInputAxisTrigger = null
-			pInputAxisGripGrab = null
-			
-			if pControllerThumb != null
-				pInputAxisThumb = axes.getAt(0) cast InputDeviceAxis
-			end
-			if pControllerIndex != null
-				pInputAxisIndex = axes.getAt(1) cast InputDeviceAxis
-			end
-			if pControllerMiddle != null
-				pInputAxisMiddle = axes.getAt(2) cast InputDeviceAxis
-			end
-			if pControllerRing != null
-				pInputAxisRing = axes.getAt(3) cast InputDeviceAxis
-			end
-			if pControllerPinky != null
-				pInputAxisPinky = axes.getAt(4) cast InputDeviceAxis
+				
+				if axes.getCount() < 5
+					return
+				end
+				
+				pInputAxisTrigger = null
+				pInputAxisGripGrab = null
+				
+				if pControllerThumb != null
+					pInputAxisThumb = axes.getAt(0) cast InputDeviceAxis
+				end
+				if pControllerIndex != null
+					pInputAxisIndex = axes.getAt(1) cast InputDeviceAxis
+				end
+				if pControllerMiddle != null
+					pInputAxisMiddle = axes.getAt(2) cast InputDeviceAxis
+				end
+				if pControllerRing != null
+					pInputAxisRing = axes.getAt(3) cast InputDeviceAxis
+				end
+				if pControllerPinky != null
+					pInputAxisPinky = axes.getAt(4) cast InputDeviceAxis
+				end
 			end
 		end
 	end

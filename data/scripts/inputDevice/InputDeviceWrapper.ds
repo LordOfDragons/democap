@@ -24,7 +24,8 @@ pin Dragengine.Scenery
 
 
 /**
- * Wrapper for \ref InputDevice. Can be subclassed to provide simulated devices.
+ * Wrapper for \ref InputDevice. Input device can be null if the device is virtual. In this
+ * case subclass is responsible to override relevant methods.
  */
 class InputDeviceWrapper
 	protected var InputDevice pDevice
@@ -64,6 +65,26 @@ class InputDeviceWrapper
 	/** Get pose matrix. */
 	func Matrix getDevicePoseMatrix()
 		return pDevice.getDevicePoseMatrix()
+	end
+	
+	/** Model to represent the device in VR environments or null if not set. */
+	func Model getVRModel()
+		return pDevice.getVRModel()
+	end
+	
+	/** Skin for VR model or null if not set. */
+	func Skin getVRSkin()
+		return pDevice.getVRSkin()
+	end
+	
+	/**
+	 * Device bone pose orientation relative to parent reference coordinate frame.
+	 * \param withController If true returns bone position as accurate as possible to the
+	 *                       real hand position. If false remaps the position to simulate
+	 *                       not holding the controller in hand.
+	 */
+	func Quaternion getDeviceBonePoseOrientation(int bone, bool withController)
+		return pDevice.getDeviceBonePoseOrientation(bone, withController)
 	end
 	
 	

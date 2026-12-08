@@ -1,0 +1,574 @@
+/* 
+ * Drag[en]gine Motion Capture
+ *
+ * Copyright (C) 2026, DragonDreams (info@dragondreams.ch)
+ * 
+ * This program is free software; you can redistribute it and/or 
+ * modify it under the terms of the GNU General Public License 
+ * as published by the Free Software Foundation; either 
+ * version 2 of the License, or (at your option) any later 
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * 
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+ */
+
+namespace Democap
+pin Dragengine.Scenery
+pin Dragengine.Commands
+pin Democap.Behaviors
+pin Dragengine.Gui
+
+
+/**
+ * Generate input device wrappers for VR Body Tracker devices.
+ */
+class InputDeviceWrapperActorSimulator implements InputDeviceWrappers.InputDeviceWrapperGenerator
+	class Device extends InputDeviceWrapper
+		protected var InputDeviceType pType
+		protected var Component pComponent
+		protected var String pBoneName
+		protected var int pBone
+		protected var String pId, pName
+		protected var Vector pDevicePosePosition
+		protected var Quaternion pDevicePoseOrientation
+		protected var Matrix pDevicePoseMatrix
+		
+		
+		/** Create wrapper for combination of \ref InputDeviceFullBodyBone position and orientation. */
+		func new(InputDeviceType type, String name, String boneName) super(null)
+			pType = type
+			pBoneName = boneName
+			pBone = -1
+			pId = "actsim-" + name
+			pName = "Actor Simulator: " + name
+			pDevicePosePosition = Vector.new()
+			pDevicePoseOrientation = Quaternion.new()
+			pDevicePoseMatrix = Matrix.new()
+		end
+		
+		
+		func Component getComponent()
+			return pComponent
+		end
+		
+		func void setComponent(Component component)
+			pComponent = component
+			pBone = component != null if component.indexOfBoneNamed(pBoneName) else -1
+		end
+		
+		func String getBoneName()
+			return pBoneName
+		end
+		
+		func int getBone()
+			return pBone
+		end
+		
+		func void update()
+			if pComponent == null or pBone == -1
+				return
+			end
+			
+			pDevicePoseMatrix = pComponent.boneGetMatrix(pBone)
+			pDevicePosePosition = pDevicePoseMatrix.getPosition()
+			pDevicePoseOrientation = pDevicePoseMatrix.toQuaternion()
+		end
+		
+		
+		func String getID()
+			return pId
+		end
+		
+		func InputDeviceType getType()
+			return pType
+		end
+		
+		func String getName()
+			return pName
+		end
+		
+		func Vector getDevicePosePosition()
+			return pDevicePosePosition
+		end
+		
+		func Quaternion getDevicePoseOrientation()
+			return pDevicePoseOrientation
+		end
+		
+		func Matrix getDevicePoseMatrix()
+			return pDevicePoseMatrix
+		end
+		
+		func Model getVRModel()
+			return null
+		end
+		
+		func Skin getVRSkin()
+			return null
+		end
+		
+		func Quaternion getDeviceBonePoseOrientation(int bone, bool withController)
+			return Quaternion.new()
+		end
+	end
+	
+	/** Simulated device. */
+	enum SimulatedDevice
+		hmd: waist: chest
+		handLeft: handRight: elbowLeft: elbowRight
+		footLeft: footRight: kneeLeft: kneeRight
+	end
+	
+	/** Listener. */
+	interface Listener
+		/** Target value changed. */
+		func void targetChanged(InputDeviceWrapperActorSimulator simulator)
+		
+		/** Animator applied to component. */
+		func void animatorApplied(InputDeviceWrapperActorSimulator simulator)
+	end
+	
+	/** Default listener. */
+	class DefaultListener implements Listener
+		func new(): end
+		func void targetChanged(InputDeviceWrapperActorSimulator simulator): end
+		func void animatorApplied(InputDeviceWrapperActorSimulator simulator): end
+	end
+	
+	
+	protected var InputDeviceWrappers pWrappers
+	protected var bool pEnabled
+	protected var Component pComponent
+	protected var AnimatorInstance pAnimator
+	protected var Dictionary pDevices
+	protected var AnimatorController pACCalibrate
+	protected var AnimatorController pACHipIkPosition, pACHipIkRotation
+	protected var AnimatorController pACFootLeftIkPosition, pACFootLeftIkRotation
+	protected var AnimatorController pACFootRightIkPosition, pACFootRightIkRotation
+	protected var AnimatorController pACHandLeftIkPosition, pACHandLeftIkRotation
+	protected var AnimatorController pACHandRightIkPosition, pACHandRightIkRotation
+	protected var AnimatorController pACSpineBendX, pACSpineBendY, pACSpineTwist
+	protected var AnimatorController pACHeadNickX, pACHeadNickY, pACHeadRotate, pACHeadShiftX, pACHeadShiftY
+	protected var AnimatorController pACArmUpperLeftRotationX, pACArmUpperLeftRotationY, pACArmUpperLeftRotationZ
+	protected var AnimatorController pACArmUpperRightRotationX, pACArmUpperRightRotationY, pACArmUpperRightRotationZ
+	protected var AnimatorController pACLegUpperLeftRotationX, pACLegUpperLeftRotationY, pACLegUpperLeftRotationZ
+	protected var AnimatorController pACLegUpperRightRotationX, pACLegUpperRightRotationY, pACLegUpperRightRotationZ
+	protected var SafeArray pListeners
+	
+	
+	func new(InputDeviceWrappers wrappers)
+		pWrappers = wrappers
+		pListeners = SafeArray.new()
+		
+		pDevices = Dictionary.new()
+		pDevices.setAt(SimulatedDevice.hmd, Device.new(InputDeviceType.vrHMD, "HMD", "device.hmd"))
+		pDevices.setAt(SimulatedDevice.waist, Device.new(InputDeviceType.vrTracker, "Waist", "device.waist"))
+		pDevices.setAt(SimulatedDevice.chest, Device.new(InputDeviceType.vrTracker, "Chest", "device.chest"))
+		pDevices.setAt(SimulatedDevice.handLeft, Device.new(InputDeviceType.vrLeftHand, "HandLeft", "device.hand.l"))
+		pDevices.setAt(SimulatedDevice.handRight, Device.new(InputDeviceType.vrRightHand, "HandRight", "device.hand.r"))
+		pDevices.setAt(SimulatedDevice.elbowLeft, Device.new(InputDeviceType.vrTracker, "ElbowLeft", "device.elbow.l"))
+		pDevices.setAt(SimulatedDevice.elbowRight, Device.new(InputDeviceType.vrTracker, "ElbowRight", "device.elbow.r"))
+		pDevices.setAt(SimulatedDevice.footLeft, Device.new(InputDeviceType.vrTracker, "FootLeft", "device.foot.l"))
+		pDevices.setAt(SimulatedDevice.footRight, Device.new(InputDeviceType.vrTracker, "FootRight", "device.foot.r"))
+		pDevices.setAt(SimulatedDevice.kneeLeft, Device.new(InputDeviceType.vrTracker, "KneeLeft", "device.knee.l"))
+		pDevices.setAt(SimulatedDevice.kneeRight, Device.new(InputDeviceType.vrTracker, "KneeRight", "device.knee.r"))
+		
+		pComponent = Component.new(Model.new("/content/models/simulationCharacter/character.demodel"), null)
+		pComponent.setRig(Rig.new("/content/models/simulationCharacter/character.derig"))
+		
+		pDevices.forEachValue(block Device each
+			each.setComponent(pComponent)
+		end)
+		
+		pAnimator = AnimatorInstance.new()
+		pAnimator.setAnimator(BaseGameApp.getApp().getLoaders().getAnimator().loadFromFile("/content/models/simulationCharacter/character.deanimator"))
+		pAnimator.setComponent(pComponent)
+		
+		pACCalibrate = pAnimator.getControllerNamed("calibrate")
+		pACHipIkPosition = pAnimator.getControllerNamed("ik.position.hip")
+		pACHipIkRotation = pAnimator.getControllerNamed("ik.rotation.hip")
+		pACFootLeftIkPosition = pAnimator.getControllerNamed("ik.position.foot.l")
+		pACFootLeftIkRotation = pAnimator.getControllerNamed("ik.rotation.foot.l")
+		pACFootRightIkPosition = pAnimator.getControllerNamed("ik.position.foot.r")
+		pACFootRightIkRotation = pAnimator.getControllerNamed("ik.rotation.foot.r")
+		pACHandLeftIkPosition = pAnimator.getControllerNamed("ik.position.hand.l")
+		pACHandLeftIkRotation = pAnimator.getControllerNamed("ik.rotation.hand.l")
+		pACHandRightIkPosition = pAnimator.getControllerNamed("ik.position.hand.r")
+		pACHandRightIkRotation = pAnimator.getControllerNamed("ik.rotation.hand.r")
+		pACSpineBendX = pAnimator.getControllerNamed("spine.bend.x")
+		pACSpineBendY = pAnimator.getControllerNamed("spine.bend.y")
+		pACSpineTwist = pAnimator.getControllerNamed("spine.twist")
+		pACHeadNickX = pAnimator.getControllerNamed("head.nick.x")
+		pACHeadNickY = pAnimator.getControllerNamed("head.nick.y")
+		pACHeadRotate = pAnimator.getControllerNamed("head.rotate")
+		pACHeadShiftX = pAnimator.getControllerNamed("head.shift.x")
+		pACHeadShiftY = pAnimator.getControllerNamed("head.shift.y")
+		pACArmUpperLeftRotationX = pAnimator.getControllerNamed("rotate.x.arm.u.l")
+		pACArmUpperLeftRotationY = pAnimator.getControllerNamed("rotate.y.arm.u.l")
+		pACArmUpperLeftRotationZ = pAnimator.getControllerNamed("rotate.z.arm.u.l")
+		pACArmUpperRightRotationX = pAnimator.getControllerNamed("rotate.x.arm.u.r")
+		pACArmUpperRightRotationY = pAnimator.getControllerNamed("rotate.y.arm.u.r")
+		pACArmUpperRightRotationZ = pAnimator.getControllerNamed("rotate.z.arm.u.r")
+		pACLegUpperLeftRotationX = pAnimator.getControllerNamed("rotate.x.leg.u.l")
+		pACLegUpperLeftRotationY = pAnimator.getControllerNamed("rotate.y.leg.u.l")
+		pACLegUpperLeftRotationZ = pAnimator.getControllerNamed("rotate.z.leg.u.l")
+		pACLegUpperRightRotationX = pAnimator.getControllerNamed("rotate.x.leg.u.r")
+		pACLegUpperRightRotationY = pAnimator.getControllerNamed("rotate.y.leg.u.r")
+		pACLegUpperRightRotationZ = pAnimator.getControllerNamed("rotate.z.leg.u.r")
+	end
+	
+	func void dispose()
+		pListeners = null
+	end
+	
+	
+	func bool getEnabled()
+		return pEnabled
+	end
+	
+	func void setEnabled(bool enabled)
+		if enabled == pEnabled
+			return
+		end
+		
+		pEnabled = enabled
+		
+		update()
+		pWrappers.updateDevices()
+	end
+	
+	
+	func Component getComponent()
+		return pComponent
+	end
+	
+	func Device getWrapperFor(SimulatedDevice device)
+		return pDevices.getAt(device, null) cast Device
+	end
+	
+	
+	func float getCalibrate()
+		return getValue(pACCalibrate)
+	end
+	
+	func void setCalibrate(float value)
+		setValue(pACCalibrate, value)
+	end
+	
+	func Matrix getHipMatrix()
+		return getMatrix(pACHipIkPosition, pACHipIkRotation)
+	end
+	
+	func void setHipMatrix(Matrix matrix)
+		setMatrix(matrix, pACHipIkPosition, pACHipIkRotation)
+	end
+	
+	func Matrix getFootLeftMatrix()
+		return getMatrix(pACFootLeftIkPosition, pACFootLeftIkRotation)
+	end
+	
+	func void setFootLeftMatrix(Matrix matrix)
+		setMatrix(matrix, pACFootLeftIkPosition, pACFootLeftIkRotation)
+	end
+	
+	func Matrix getFootRightMatrix()
+		return getMatrix(pACFootRightIkPosition, pACFootRightIkRotation)
+	end
+	
+	func void setFootRightMatrix(Matrix matrix)
+		setMatrix(matrix, pACFootRightIkPosition, pACFootRightIkRotation)
+	end
+	
+	func Matrix getHandLeftMatrix()
+		return getMatrix(pACHandLeftIkPosition, pACHandLeftIkRotation)
+	end
+	
+	func void setHandLeftMatrix(Matrix matrix)
+		setMatrix(matrix, pACHandLeftIkPosition, pACHandLeftIkRotation)
+	end
+	
+	func Matrix getHandRightMatrix()
+		return getMatrix(pACHandRightIkPosition, pACHandRightIkRotation)
+	end
+	
+	func void setHandRightMatrix(Matrix matrix)
+		setMatrix(matrix, pACHandRightIkPosition, pACHandRightIkRotation)
+	end
+	
+	func Vector2 getSpineBend()
+		return getVector2(pACSpineBendX, pACSpineBendY)
+	end
+	
+	func void setSpineBend(Vector2 vector)
+		setVector2(vector, pACSpineBendX, pACSpineBendY)
+	end
+	
+	func float getSpineTwist()
+		return getValue(pACSpineTwist)
+	end
+	
+	func void setSpineTwist(float value)
+		setValue(pACSpineTwist, value)
+	end
+	
+	func Vector2 getHeadNick()
+		return getVector2(pACHeadNickX, pACHeadNickY)
+	end
+	
+	func void setHeadNick(Vector2 vector)
+		setVector2(vector, pACHeadNickX, pACHeadNickY)
+	end
+	
+	func float getHeadRotate()
+		return getValue(pACHeadRotate)
+	end
+	
+	func void setHeadRotate(float value)
+		setValue(pACHeadRotate, value)
+	end
+	
+	func Vector2 getHeadShift()
+		return getVector2(pACHeadShiftX, pACHeadShiftY)
+	end
+	
+	func void setHeadShift(Vector2 vector)
+		setVector2(vector, pACHeadShiftX, pACHeadShiftY)
+	end
+	
+	func Vector getArmUpperLeftRotation()
+		return getVector(pACArmUpperLeftRotationX, pACArmUpperLeftRotationY, pACArmUpperLeftRotationZ)
+	end
+	
+	func void setArmUpperLeftRotation(Vector vector)
+		setVector(vector, pACArmUpperLeftRotationX, pACArmUpperLeftRotationY, pACArmUpperLeftRotationZ)
+	end
+	
+	func Vector getArmUpperRightRotation()
+		return getVector(pACArmUpperRightRotationX, pACArmUpperRightRotationY, pACArmUpperRightRotationZ)
+	end
+	
+	func void setArmUpperRightRotation(Vector vector)
+		setVector(vector, pACArmUpperRightRotationX, pACArmUpperRightRotationY, pACArmUpperRightRotationZ)
+	end
+	
+	func Vector getLegUpperLeftRotation()
+		return getVector(pACLegUpperLeftRotationX, pACLegUpperLeftRotationY, pACLegUpperLeftRotationZ)
+	end
+	
+	func void setLegUpperLeftRotation(Vector vector)
+		setVector(vector, pACLegUpperLeftRotationX, pACLegUpperLeftRotationY, pACLegUpperLeftRotationZ)
+	end
+	
+	func Vector getLegUpperRightRotation()
+		return getVector(pACLegUpperRightRotationX, pACLegUpperRightRotationY, pACLegUpperRightRotationZ)
+	end
+	
+	func void setLegUpperRightRotation(Vector vector)
+		setVector(vector, pACLegUpperRightRotationX, pACLegUpperRightRotationY, pACLegUpperRightRotationZ)
+	end
+	
+	func void resetTargets()
+		var Animator animator = pAnimator.getAnimator()
+		
+		if pACCalibrate != null
+			pACCalibrate.setValue(0)
+		end
+		if pACHipIkPosition != null
+			pACHipIkPosition.setVector(animator.getControllerNamed("ik.position.hip").getVector())
+		end
+		if pACHipIkRotation != null
+			pACHipIkRotation.setVector(animator.getControllerNamed("ik.rotation.hip").getVector())
+		end
+		if pACFootLeftIkPosition != null
+			pACFootLeftIkPosition.setVector(animator.getControllerNamed("ik.position.foot.l").getVector())
+		end
+		if pACFootLeftIkRotation != null
+			pACFootLeftIkRotation.setVector(animator.getControllerNamed("ik.rotation.foot.l").getVector())
+		end
+		if pACFootRightIkPosition != null
+			pACFootRightIkPosition.setVector(animator.getControllerNamed("ik.position.foot.r").getVector())
+		end
+		if pACFootRightIkRotation != null
+			pACFootRightIkRotation.setVector(animator.getControllerNamed("ik.rotation.foot.r").getVector())
+		end
+		if pACHandLeftIkPosition != null
+			pACHandLeftIkPosition.setVector(animator.getControllerNamed("ik.position.hand.l").getVector())
+		end
+		if pACHandLeftIkRotation != null
+			pACHandLeftIkRotation.setVector(animator.getControllerNamed("ik.rotation.hand.l").getVector())
+		end
+		if pACHandRightIkPosition != null
+			pACHandRightIkPosition.setVector(animator.getControllerNamed("ik.position.hand.r").getVector())
+		end
+		if pACHandRightIkRotation != null
+			pACHandRightIkRotation.setVector(animator.getControllerNamed("ik.rotation.hand.r").getVector())
+		end
+		if pACSpineBendX != null
+			pACSpineBendX.setValue(animator.getControllerNamed("spine.bend.x").getValue())
+		end
+		if pACSpineBendY != null
+			pACSpineBendY.setValue(animator.getControllerNamed("spine.bend.y").getValue())
+		end
+		if pACSpineTwist != null
+			pACSpineTwist.setValue(animator.getControllerNamed("spine.twist").getValue())
+		end
+		if pACHeadNickX != null
+			pACHeadNickX.setValue(animator.getControllerNamed("head.nick.x").getValue())
+		end
+		if pACHeadNickY != null
+			pACHeadNickY.setValue(animator.getControllerNamed("head.nick.y").getValue())
+		end
+		if pACHeadRotate != null
+			pACHeadRotate.setValue(animator.getControllerNamed("head.rotate").getValue())
+		end
+		if pACHeadShiftX != null
+			pACHeadShiftX.setValue(animator.getControllerNamed("head.shift.x").getValue())
+		end
+		if pACHeadShiftY != null
+			pACHeadShiftY.setValue(animator.getControllerNamed("head.shift.y").getValue())
+		end
+		if pACArmUpperLeftRotationX != null
+			pACArmUpperLeftRotationX.setValue(0)
+		end
+		if pACArmUpperLeftRotationY != null
+			pACArmUpperLeftRotationY.setValue(0)
+		end
+		if pACArmUpperLeftRotationZ != null
+			pACArmUpperLeftRotationZ.setValue(0)
+		end
+		if pACArmUpperRightRotationX != null
+			pACArmUpperRightRotationX.setValue(0)
+		end
+		if pACArmUpperRightRotationY != null
+			pACArmUpperRightRotationY.setValue(0)
+		end
+		if pACArmUpperRightRotationZ != null
+			pACArmUpperRightRotationZ.setValue(0)
+		end
+		if pACLegUpperLeftRotationX != null
+			pACLegUpperLeftRotationX.setValue(0)
+		end
+		if pACLegUpperLeftRotationY != null
+			pACLegUpperLeftRotationY.setValue(0)
+		end
+		if pACLegUpperLeftRotationZ != null
+			pACLegUpperLeftRotationZ.setValue(0)
+		end
+		if pACLegUpperRightRotationX != null
+			pACLegUpperRightRotationX.setValue(0)
+		end
+		if pACLegUpperRightRotationY != null
+			pACLegUpperRightRotationY.setValue(0)
+		end
+		if pACLegUpperRightRotationZ != null
+			pACLegUpperRightRotationZ.setValue(0)
+		end
+	end
+	
+	func void addListener(Listener listener)
+		if listener == null
+			throw ENullPointer.new()
+		end
+		pListeners.add(listener)
+	end
+	
+	func void removeListener(Listener listener)
+		pListeners.remove(listener)
+	end
+	
+	func void notifyTargetChanged()
+		pListeners.forEach(block Listener each
+			each.targetChanged(this)
+		end)
+	end
+	
+	
+	func void update()
+		if not pEnabled
+			return
+		end
+		
+		pAnimator.applyDirect()
+		
+		pDevices.forEachValue(block Device each
+			each.update()
+		end)
+		
+		pListeners.forEach(block Listener each
+			each.animatorApplied(this)
+		end)
+	end
+	
+	
+	func void generateWrappers(InputDeviceWrappers wrappers)
+		if pEnabled
+			pDevices.forEachValue(block Device each
+				if each.getBone() != -1
+					wrappers.add(each)
+				end
+			end)
+		end
+	end
+	
+	
+	func float getValue(AnimatorController controller)
+		return controller != null if controller.getValue() else 0
+	end
+	
+	func void setValue(AnimatorController controller, float value)
+		if controller != null
+			controller.setValue(value)
+		end
+	end
+	
+	func Vector2 getVector2(AnimatorController x, AnimatorController y)
+		return Vector2.new(x != null if x.getValue() else 0, y != null if y.getValue() else 0)
+	end
+	
+	func void setVector2(Vector2 vector, AnimatorController x, AnimatorController y)
+		if x != null
+			x.setValue(vector.getX())
+		end
+		if y != null
+			y.setValue(vector.getY())
+		end
+	end
+	
+	func Vector getVector(AnimatorController x, AnimatorController y, AnimatorController z)
+		return Vector.new(x != null if x.getValue() else 0, y != null if y.getValue() else 0, z != null if z.getValue() else 0)
+	end
+	
+	func void setVector(Vector vector, AnimatorController x, AnimatorController y, AnimatorController z)
+		if x != null
+			x.setValue(vector.getX())
+		end
+		if y != null
+			y.setValue(vector.getY())
+		end
+		if z != null
+			z.setValue(vector.getZ())
+		end
+	end
+	
+	func Matrix getMatrix(AnimatorController position, AnimatorController rotation)
+		return Matrix.newWorld(\
+			position != null if position.getVector() else Vector.new(),\
+			rotation != null if rotation.getOrientation() else Quaternion.new())
+	end
+	
+	func void setMatrix(Matrix matrix, AnimatorController position, AnimatorController rotation)
+		if position != null
+			position.setVector(matrix.getPosition())
+		end
+		if rotation != null
+			rotation.setOrientation(matrix.toQuaternion())
+		end
+	end
+end

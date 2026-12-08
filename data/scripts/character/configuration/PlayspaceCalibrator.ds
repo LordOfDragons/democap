@@ -154,16 +154,27 @@ class PlayspaceCalibrator
 	
 	protected func void findBaseMatrices()
 		// get hand positions to align calibration space
-		if pActor.getVRHMD().isAttached()
-			pMatrixHmd = pActor.getVRHMD().getMatrixPlayspace()
+		var InputDeviceWrappers wrappers = GameApp.getGameApp().getInputDeviceWrappers()
+		
+		var InputDeviceWrapper wrapperHmd = wrappers.find(block InputDeviceWrapper each
+			return each.getType() == InputDeviceType.vrHMD
+		end)
+		if wrapperHmd != null
+			pMatrixHmd = wrapperHmd.getDevicePoseMatrix()
 		end
 		
-		if pActor.getVRRightHand().isAttached()
-			pMatrixHandRight = pActor.getVRRightHand().getMatrixPlayspace()
+		var InputDeviceWrapper wrapperRightHand = wrappers.find(block InputDeviceWrapper each
+			return each.getType() == InputDeviceType.vrRightHand
+		end)
+		if wrapperRightHand != null
+			pMatrixHandRight = wrapperRightHand.getDevicePoseMatrix()
 		end
 		
-		if pActor.getVRLeftHand().isAttached()
-			pMatrixHandLeft = pActor.getVRLeftHand().getMatrixPlayspace()
+		var InputDeviceWrapper wrapperLeftHand = wrappers.find(block InputDeviceWrapper each
+			return each.getType() == InputDeviceType.vrLeftHand
+		end)
+		if wrapperLeftHand != null
+			pMatrixHandLeft = wrapperLeftHand.getDevicePoseMatrix()
 		end
 	end
 	

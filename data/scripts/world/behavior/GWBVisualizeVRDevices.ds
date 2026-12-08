@@ -34,29 +34,20 @@ pin Democap.Behaviors
  * \ref VisualizeVRDeviceClass is added to the parent game world.
  */
 class GWBVisualizeVRDevices extends DefaultGWBehavior
-	/** Listener tracking input devices being added and removed. */
-	class AddRemoveDeviceListener extends DefaultBindingManagerListener
+	class WrappersChangedListener extends InputDeviceWrappers.DefaultListener
 		var GWBVisualizeVRDevices pOwner
 		
 		func new(GWBVisualizeVRDevices owner)
 			pOwner = owner
 		end
 		
-		func void deviceAttached(BindingManager manager, InputDevice device)
-			pOwner.updateVisualizations()
-		end
-		
-		func void deviceDetached(BindingManager manager, InputDevice device)
-			pOwner.updateVisualizations()
-		end
-		
-		func void devicesReloaded(BindingManager manager)
+		func void wrappersChanged(InputDeviceWrappers wrappers)
 			pOwner.updateVisualizations()
 		end
 	end
 	
 	
-	var AddRemoveDeviceListener pAddRemoveDeviceListener
+	var WrappersChangedListener pWrappersChangedListener
 	var Array pDeviceElements
 	
 	
@@ -66,9 +57,9 @@ class GWBVisualizeVRDevices extends DefaultGWBehavior
 	end
 	
 	func void dispose()
-		if pAddRemoveDeviceListener != null
-			GameApp.getApp().getBindingManager().removeListener(pAddRemoveDeviceListener)
-			pAddRemoveDeviceListener = null
+		if pWrappersChangedListener != null
+			GameApp.getGameApp().getInputDeviceWrappers().removeListener(pWrappersChangedListener)
+			pWrappersChangedListener = null
 		end
 		pDeviceElements = null
 		
@@ -77,8 +68,8 @@ class GWBVisualizeVRDevices extends DefaultGWBehavior
 	
 	
 	func void init(StubGameWorld stub)
-		pAddRemoveDeviceListener = AddRemoveDeviceListener.new(this)
-		GameApp.getApp().getBindingManager().addListener(pAddRemoveDeviceListener)
+		pWrappersChangedListener = WrappersChangedListener.new(this)
+		GameApp.getGameApp().getInputDeviceWrappers().addListener(pWrappersChangedListener)
 		updateVisualizations()
 	end
 	
@@ -91,11 +82,11 @@ class GWBVisualizeVRDevices extends DefaultGWBehavior
 	 * - \ref InputDeviceType#vrTracker
 	 */
 	func BehaviorElement createDeviceElement(InputDeviceWrapper device)
-		var ElementClassList ecl = GameApp.getApp().getElementClassList()
+		var ElementClassList ecl = BaseGameApp.getApp().getElementClassList()
 		var StubElement stub
 		
 		select device.getType()
-		case InputDeviceType.vrTracker
+		case InputDeviceType.vrTracker, InputDeviceType.vrLeftHand, InputDeviceType.vrRightHand
 			stub = StubElement.new(ecl.getNamed(VisualizeVRDeviceClass.defaultClassName))
 		end
 		

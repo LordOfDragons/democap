@@ -91,6 +91,7 @@ class GameApp extends BaseGameApp
 	var MutableID pNextElementClassID
 	var TrackControllerCaps pTrackControllerCaps
 	var InputDeviceWrappers pInputDeviceWrappers
+	var InputDeviceWrapperActorSimulator pActorSimulator
 	
 	var WorldSpawnCharacter pWorldSpawnCharacter
 	var Camera pVRCamera
@@ -354,6 +355,15 @@ class GameApp extends BaseGameApp
 		return pInputDeviceWrappers
 	end
 	
+	/** Actor simulator input device wrapper. */
+	func InputDeviceWrapperActorSimulator getActorSimulator()
+		if pActorSimulator == null
+			pActorSimulator = InputDeviceWrapperActorSimulator.new(pInputDeviceWrappers)
+			pInputDeviceWrappers.addGenerator(pActorSimulator)
+		end
+		return pActorSimulator
+	end
+	
 	
 	/** Project. */
 	func Project getProject()
@@ -603,8 +613,9 @@ class GameApp extends BaseGameApp
 			pGlobalElementClasses.add(each)
 		end)
 		
-		getBindingManager().addListener(pInputDeviceWrappers)
-		pInputDeviceWrappers.updateDevices(getBindingManager())
+		pInputDeviceWrappers.addGenerator(InputDeviceWrappers.BindingManagerGenerator.new(pInputDeviceWrappers))
+		pInputDeviceWrappers.addGenerator(InputDeviceWrapperBodyTrackers.new(getBindingManager()))
+		pInputDeviceWrappers.updateDevices()
 		
 		pTrackControllerCaps = TrackControllerCaps.new()
 		getBindingManager().addListener(pTrackControllerCaps)
@@ -887,6 +898,7 @@ class GameApp extends BaseGameApp
 		eclist.add(VRWristMenuClass.new("VRWristMenuLeft", false))
 		eclist.add(MirrorLargeClass.new())
 		eclist.add(CharacterPreviewClass.new())
+		eclist.add(ActorSimulationPreviewClass.new())
 		eclist.add(ActorMarkerClass.new())
 		eclist.add(StaticPropClass.new())
 		eclist.add(DynamicPropClass.new())
@@ -1073,6 +1085,14 @@ class GameApp extends BaseGameApp
 		if pActorProfiles != null
 			pActorProfiles.dispose()
 			pActorProfiles = null
+		end
+		if pActorSimulator != null
+			pActorSimulator.dispose()
+			pActorSimulator = null
+		end
+		if pInputDeviceWrappers != null
+			pInputDeviceWrappers.dispose()
+			pInputDeviceWrappers = null
 		end
 		
 		pServer = null

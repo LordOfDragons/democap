@@ -58,6 +58,7 @@ class ECBPreviewBones extends DefaultECBehavior
 		var Vector pAxisRotation
 		var Matrix pAxisMatrix
 		var float pScale, pModelScale
+		var bool pVisible
 		
 		
 		
@@ -69,6 +70,7 @@ class ECBPreviewBones extends DefaultECBehavior
 			pAxisRotation = Vector.new()
 			pAxisMatrix = Matrix.new()
 			pScale = pModelScale = 1
+			pVisible = true
 			
 			pComponent = ecbehavior.getComponent().instance(element)
 		end
@@ -176,6 +178,17 @@ class ECBPreviewBones extends DefaultECBehavior
 			geometryChanged()
 		end
 		
+		/** Visibility. */
+		func bool getVisible()
+			return pVisible
+		end
+		
+		/** Set visibility. */
+		func void setVisible(bool visible)
+			pVisible = visible
+			stateChanged()
+		end
+		
 		/** Element has been added to game world. */
 		func void addToGameWorld()
 			var World world = getElement().getGameWorld().getWorld()
@@ -216,7 +229,7 @@ class ECBPreviewBones extends DefaultECBehavior
 		
 		/** Element state changed. */
 		func void stateChanged()
-			var bool visible = getElement().getVisible()
+			var bool visible = getElement().getVisible() and pVisible
 			
 			pDebugDrawer.setVisible(visible)
 			

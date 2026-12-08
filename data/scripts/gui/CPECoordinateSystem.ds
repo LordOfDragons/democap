@@ -20,9 +20,7 @@
  */
 
 namespace Democap.Gui
-
 pin Democap.Behaviors
-
 pin Dragengine.Gui.Events
 pin Dragengine.Gui.Layouts
 pin Dragengine.Scenery
@@ -38,19 +36,10 @@ class CPECoordinateSystem extends CharacterPreviewEditor
 	class InteractHandleListener extends DefaultMouseListener
 		var CPECoordinateSystem pEditor
 		var ECBPreviewCoordSystem.Handle pHandle
-		var Matrix pViewMatrix
-		var Matrix pCSMatrix
-		var Matrix pInvCSParentMatrix
-		var Vector pPlanePosition
-		var Vector pPlaneNormal
-		var Vector pPlaneX
-		var Vector pPlaneY
-		var Vector pInteractOrigin
-		var Vector pInteractAxis
-		var Vector pOriginPosition
-		var bool pIsMove
-		var bool pIsRotate
-		
+		var Matrix pViewMatrix, pCSMatrix, pInvCSParentMatrix
+		var Vector pPlanePosition, pPlaneNormal, pPlaneX, pPlaneY
+		var Vector pInteractOrigin, pInteractAxis, pOriginPosition
+		var bool pIsMove, pIsRotate
 		
 		
 		func new(CPECoordinateSystem editor)
@@ -234,20 +223,13 @@ class CPECoordinateSystem extends CharacterPreviewEditor
 			end
 			
 			pHandle = null
-			pPlanePosition = null
-			pPlaneNormal = null
-			pPlaneX = null
-			pPlaneY = null
-			pInteractOrigin = null
-			pInteractAxis = null
-			pOriginPosition = null
-			pIsMove = false
-			pIsRotate = false
+			pPlanePosition = pPlaneNormal = pPlaneX = pPlaneY = null
+			pInteractOrigin = pInteractAxis = pOriginPosition = null
+			pIsMove = pIsRotate = false
 			
 			pEditor.getPreview().getInteractionPanel().releaseMouse()
 		end
 	end
-	
 	
 	
 	var Label pLabelPosition, pLabelRotation
@@ -255,7 +237,7 @@ class CPECoordinateSystem extends CharacterPreviewEditor
 	var ComboBox pCBBone, pCBSlot
 	var bool pNoParentRotation
 	var InteractHandleListener pInteractHandleListener
-	
+	var String pBone
 	
 	
 	/** Create character preview editor. */
@@ -304,7 +286,6 @@ class CPECoordinateSystem extends CharacterPreviewEditor
 	end
 	
 	
-	
 	/** Edit position widget. */
 	func EditVector getEditPosition()
 		return pEditPosition
@@ -325,6 +306,15 @@ class CPECoordinateSystem extends CharacterPreviewEditor
 		return pCBSlot
 	end
 	
+	/** Bone or null. */
+	func String getBone()
+		return pBone
+	end
+	
+	/** Set bone or null. */
+	func void setBone(String bone)
+		pBone = bone
+	end
 	
 	
 	/** Editor has been activated. */
@@ -366,7 +356,6 @@ class CPECoordinateSystem extends CharacterPreviewEditor
 			updateCoordSystem()
 		end
 	end
-	
 	
 	
 	func ECBPreviewCoordSystem.Instance getUsePreviewCoordSystem()
@@ -416,7 +405,10 @@ class CPECoordinateSystem extends CharacterPreviewEditor
 			coordSystem.setRotation(Vector.new())
 		end
 		
-		if pCBBone != null
+		if pBone != null
+			coordSystem.setBone(pBone)
+			
+		elif pCBBone != null
 			coordSystem.setNoParentRotation(pNoParentRotation)
 			
 			if pCBBone.getEditor() != null

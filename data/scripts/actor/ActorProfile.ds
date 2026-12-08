@@ -144,13 +144,21 @@ class ActorProfile
 	
 	/** Calibrate actor. */
 	func void calibrate(BaseVRActor actor)
+		var InputDeviceWrappers wrappers = GameApp.getGameApp().getInputDeviceWrappers()
 		var Vector rightHand, leftHand
 		
-		if actor.getVRRightHand().isAttached()
-			rightHand = actor.getVRRightHand().getPositionPlayspace()
+		var InputDeviceWrapper wrapperRightHand = wrappers.find(block InputDeviceWrapper each
+			return each.getType() == InputDeviceType.vrRightHand
+		end)
+		if wrapperRightHand != null
+			rightHand = wrapperRightHand.getDevicePosePosition()
 		end
-		if actor.getVRLeftHand().isAttached()
-			leftHand = actor.getVRLeftHand().getPositionPlayspace()
+		
+		var InputDeviceWrapper wrapperLeftHand = wrappers.find(block InputDeviceWrapper each
+			return each.getType() == InputDeviceType.vrLeftHand
+		end)
+		if wrapperLeftHand != null
+			leftHand = wrapperLeftHand.getDevicePosePosition()
 		end
 		
 		if rightHand == null or leftHand == null

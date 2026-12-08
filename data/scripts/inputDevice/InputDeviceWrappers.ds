@@ -1,0 +1,179 @@
+/* 
+ * Drag[en]gine Motion Capture
+ *
+ * Copyright (C) 2026, DragonDreams (info@dragondreams.ch)
+ * 
+ * This program is free software; you can redistribute it and/or 
+ * modify it under the terms of the GNU General Public License 
+ * as published by the Free Software Foundation; either 
+ * version 2 of the License, or (at your option) any later 
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * 
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+ */
+
+namespace Democap
+pin Dragengine.Commands
+
+
+/**
+ * Input device wrappers.
+ */
+class InputDeviceWrappers extends DefaultBindingManagerListener
+	/**
+	 * Generate input device wrappers.
+	 */
+	interface InputDeviceWrapperGenerator
+		/**
+		 * Add input device wrappers. Called by \ref InputDeviceWrappers#updateDevices().
+		 */
+		func void generateWrappers(InputDeviceWrappers wrappers)
+	end
+	
+	/**
+	 * Generate input device wrappers from available input devices.
+	 */
+	class BindingManagerGenerator extends DefaultBindingManagerListener implements InputDeviceWrapperGenerator
+		protected var InputDeviceWrappers pWrappers
+		
+		func new(InputDeviceWrappers wrappers)
+			pWrappers = wrappers
+			BaseGameApp.getApp().getBindingManager().addListener(this)
+		end
+		
+		func void generateWrappers(InputDeviceWrappers wrappers)
+			BaseGameApp.getApp().getBindingManager().forEachDevice(block InputDevice each
+				wrappers.add(InputDeviceWrapper.new(each))
+			end)
+		end
+		
+		func void deviceAttached(BindingManager manager, InputDevice device)
+			pWrappers.updateDevices()
+		end
+		
+		func void deviceDetached(BindingManager manager, InputDevice device)
+			pWrappers.updateDevices()
+		end
+		
+		func void devicesReloaded(BindingManager manager)
+			pWrappers.updateDevices()
+		end
+	end
+	
+	/** Listener. */
+	interface Listener
+		/** Wrappers changed. */
+		func void wrappersChanged(InputDeviceWrappers wrappers)
+	end
+	
+	/** Default listener implementation. */
+	class DefaultListener implements Listener
+		func new(): end
+		func void wrappersChanged(InputDeviceWrappers wrappers): end
+	end
+	
+	
+	protected var Array pWrappers, pGenerators
+	protected var SafeArray pListeners
+	
+	
+	/** Create input device wrappers. */
+	func new()
+		pWrappers = Array.new()
+		pGenerators = Array.new()
+		pListeners = SafeArray.new()
+	end
+	
+	/** Dispose of input device wrappers. */
+	func void dispose()
+		pWrappers.removeAll()
+		pGenerators.removeAll()
+		pListeners.removeAll()
+	end
+	
+	
+	/** Add input device wrapper generator. */
+	func void addGenerator(InputDeviceWrapperGenerator generator)
+		if generator == null
+			throw ENullPointer.new()
+		end
+		pGenerators.add(generator)
+	end
+	
+	/** Remove input device wrapper generator. */
+	func void removeGenerator(InputDeviceWrapperGenerator generator)
+		pGenerators.remove(generator)
+	end
+	
+	/** Visit generators with block with argument \ref InputDeviceWrapperGenerator. */
+	func void forEachGenerator(Block ablock)
+		pGenerators.forEach(block InputDeviceWrapperGenerator each
+			ablock.run(each)
+		end)
+	end
+	
+	
+	/** Add input device wrapper. */
+	func void add(InputDeviceWrapper wrapper)
+		if wrapper == null
+			throw ENullPointer.new()
+		end
+		pWrappers.add(wrapper)
+	end
+	
+	/** Visit wrappers with block. */
+	func void forEach(Block ablock)
+		pWrappers.forEach(block InputDeviceWrapper each
+			ablock.run(each)
+		end)
+	end
+	
+	/** Find wrapper with block. */
+	func InputDeviceWrapper find(Block ablock)
+		return pWrappers.find(block InputDeviceWrapper each
+			return ablock.run(each)
+		end) cast InputDeviceWrapper
+	end
+	
+	/** Wrapper is present. */
+	func bool has(InputDeviceWrapper wrapper)
+		return pWrappers.has(wrapper)
+	end
+	
+	
+	func void updateDevices()
+		pWrappers.removeAll()
+		pGenerators.forEach(block InputDeviceWrapperGenerator each
+			each.generateWrappers(this)
+		end)
+		notifyWrappersChanged()
+	end
+	
+	
+	/** Add listener. */
+	func void addListener(Listener listener)
+		if listener == null
+			throw ENullPointer.new()
+		end
+		pListeners.add(listener)
+	end
+	
+	/** Remove listener. */
+	func void removeListener(Listener listener)
+		pListeners.remove(listener)
+	end
+	
+	/** Notify listeners that wrappers have changed. */
+	func void notifyWrappersChanged()
+		pListeners.forEach(block Listener each
+			each.wrappersChanged(this)
+		end)
+	end
+end
