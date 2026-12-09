@@ -66,12 +66,13 @@ class ECBMotionTransferBend extends DefaultECBehavior
 		var ECBehaviorVRPlayspace.Instance pVRPlayspace
 		var ECBMoCapAnimator.Instance pMoCapAnimator
 		var ECBTrackerSlot.Instance pSlotTarget, pSlotBase
-		var AnimatorController pControllerBendX, pControllerBendY, pControllerTwist
+		var AnimatorController pControllerBendX, pControllerBendY, pControllerTwist, pControllerAlign
 		var Matrix pTransformTarget, pTransformBase, pTransformTwist
 // 		var Matrix pZeroRotationX, pZeroRotationY
 		var Matrix pTipAxisMatrix
 		var Matrix pBendAxisMatrix
 		var Matrix pZeroMatrix
+		var Quaternion pAlignQuat, pAlignInvQuat
 		var float pScaleRotationX, pScaleRotationY
 		var Component pComponent
 		var int pTargetBone
@@ -95,6 +96,9 @@ class ECBMotionTransferBend extends DefaultECBehavior
 			pBendAxisMatrix = transfer.getCalibrateBendAxisMatrix()
 			pTipAxisMatrix = Matrix.newRotation(transfer.getCalibrateZeroRotation())
 			pZeroMatrix = pBendAxisMatrix * pTipAxisMatrix
+			
+			pAlignQuat = pZeroMatrix.toQuaternion()
+			pAlignInvQuat = pAlignQuat.conjugate()
 			
 // 			pZeroRotationX = pBendAxisMatrix * Matrix.newRotationX(-transfer.getCalibrateZeroRotation().getX())
 // 			pZeroRotationY = pBendAxisMatrix * Matrix.newRotationY(-transfer.getCalibrateZeroRotation().getY())
@@ -147,6 +151,7 @@ class ECBMotionTransferBend extends DefaultECBehavior
 			pControllerBendX = actorAnimated.getControllerNamed(pECBehavior.getControllerNameBendX())
 			pControllerBendY = actorAnimated.getControllerNamed(pECBehavior.getControllerNameBendY())
 			pControllerTwist = actorAnimated.getControllerNamed(pECBehavior.getControllerNameTwist())
+			pControllerAlign = actorAnimated.getControllerNamed(pECBehavior.getControllerNameAlign())
 			
 			pUseTwistSlot = pECBehavior.getTransfer().getTargetTracker().getRealSlot() != null
 			
@@ -286,6 +291,14 @@ class ECBMotionTransferBend extends DefaultECBehavior
 				pControllerBendY.setValue((bend + bendOffset.getY()) * pScaleRotationY)
 			end
 			
+			if pControllerAlign != null
+				pControllerAlign.setOrientation(\
+					pSlotTarget.getControllerRotation().getOrientation()\
+					* pAlignInvQuat \
+					* Quaternion.newFromEuler(bendOffset.getX(), bendOffset.getY(), 0) \
+					* pAlignQuat)
+			end
+			
 			if pControllerTwist != null
 				pControllerTwist.setValue(0)
 			end
@@ -334,7 +347,7 @@ class ECBMotionTransferBend extends DefaultECBehavior
 	var ECBehaviorVRPlayspace pVRPlayspace
 	var ECBMoCapAnimator pMoCapAnimator
 	var ECBTrackerSlot pSlotTarget, pSlotBase
-	var String pControllerNameBendX, pControllerNameBendY, pControllerNameBendZ
+	var String pControllerNameBendX, pControllerNameBendY, pControllerNameBendZ, pControllerNameAlign
 	var String pControllerNameTwist
 	
 	
@@ -359,6 +372,7 @@ class ECBMotionTransferBend extends DefaultECBehavior
 		pControllerNameBendY = transfer.getName() + ".rotateY"
 		pControllerNameBendZ = transfer.getName() + ".rotateZ"
 		pControllerNameTwist = transfer.getName() + ".twist"
+		pControllerNameAlign = transfer.getName() + ".align"
 		
 		eclass.addBehavior(this)
 	end
@@ -418,6 +432,10 @@ class ECBMotionTransferBend extends DefaultECBehavior
 		return pControllerNameTwist
 	end
 	
+	/** Animator controller name align. */
+	func String getControllerNameAlign()
+		return pControllerNameAlign
+	end
 	
 	
 	/** Get instance in element from owner element class. */
